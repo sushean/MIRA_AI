@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MIRA AI - Voice Assistant</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+            color: #ffffff;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        /* Header */
+        .header {
+            text-align: center;
+            padding: 40px 0;
+            background: linear-gradient(135deg, #00ff88 0%, #0088ff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            font-size: 4rem;
+            font-weight: 900;
+            margin-bottom: 10px;
+            text-shadow: 0 0 30px rgba(0, 255, 136, 0.3);
+        }
+
+        .header p {
+            font-size: 1.2rem;
+            opacity: 0.8;
+            color: #cccccc;
+        }
+
+        /* Navigation */
+        .nav-tabs {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-bottom: 40px;
+            flex-wrap: wrap;
+        }
+
+        .nav-tab {
+            padding: 15px 30px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            border-radius: 25px;
+            color: #ffffff;
+            text-decoration: none;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .nav-tab:hover, .nav-tab.active {
+            background: rgba(0, 255, 136, 0.2);
+            border-color: #00ff88;
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(0, 255, 136, 0.2);
+        }
+
+        /* Main Content Area */
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 2fr 1fr;
+            gap: 30px;
+            margin-bottom: 40px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 30px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+
+        .panel:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+        }
+
+        .panel h2 {
+            color: #00ff88;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* Voice Control Panel */
+        .voice-controls {
+            text-align: center;
+        }
+
+        .voice-button {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: none;
+            font-size: 2rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 20px auto;
+            display: block;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .voice-button.start {
+            background: linear-gradient(135deg, #00ff88, #00dd77);
+            color: #000000;
+        }
+
+        .voice-button.stop {
+            background: linear-gradient(135deg, #ff3333, #dd2222);
+            color: #ffffff;
+        }
+
+        .voice-button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 30px rgba(0, 255, 136, 0.5);
+        }
+
+        .voice-button.listening {
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(0, 255, 136, 0.7); }
+            70% { box-shadow: 0 0 0 20px rgba(0, 255, 136, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(0, 255, 136, 0); }
+        }
+
+        .continuous-toggle {
+            margin: 20px 0;
+        }
+
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #ccc;
+            transition: .4s;
+            border-radius: 34px;
+        }
+
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+
+        input:checked + .slider {
+            background-color: #00ff88;
+        }
+
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+
+        /* Chat Panel */
+        .chat-container {
+            height: 500px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .message {
+            margin-bottom: 15px;
+            padding: 12px 18px;
+            border-radius: 18px;
+            max-width: 80%;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            background: linear-gradient(135deg, #00ff88, #00dd77);
+            color: #000000;
+            margin-left: auto;
+            text-align: right;
+        }
+
+        .message.mira {
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+        }
+
+        .message.system {
+            background: rgba(0, 136, 255, 0.2);
+            color: #0088ff;
+            font-style: italic;
+            text-align: center;
+            margin: 10px auto;
+        }
+
+        .timestamp {
+            font-size: 0.8rem;
+            opacity: 0.6;
+            margin-bottom: 5px;
+        }
+
+        .chat-input-container {
+            display: flex;
+            gap: 10px;
+        }
+
+        .chat-input {
+            flex: 1;
+            padding: 15px;
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            border-radius: 25px;
+            background: rgba(255, 255, 255, 0.1);
+            color: #ffffff;
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .chat-input:focus {
+            border-color: #00ff88;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+        }
+
+        .send-button {
+            padding: 15px 25px;
+            background: linear-gradient(135deg, #00ff88, #00dd77);
+            color: #000000;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+        }
+
+        .send-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 15px rgba(0, 255, 136, 0.3);
+        }
+
+        /* Quick Actions Panel */
+        .quick-actions {
+            display: grid;
+            gap: 15px;
+        }
+
+        .action-section {
+            margin-bottom: 25px;
+        }
+
+        .action-section h3 {
+            color: #0088ff;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+        }
+
+        .action-button {
+            width: 100%;
+            padding: 12px 20px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 12px;
+            color: #ffffff;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 8px;
+            font-size: 0.95rem;
+        }
+
+        .action-button:hover {
+            background: rgba(0, 255, 136, 0.2);
+            border-color: #00ff88;
+            transform: translateX(5px);
+        }
+
+        .weather-input {
+            width: 100%;
+            padding: 10px 15px;
+            margin-bottom: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            color: #ffffff;
+            outline: none;
+        }
+
+        .weather-input:focus {
+            border-color: #00ff88;
+        }
+
+        /* Status Bar */
+        .status-bar {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 15px 30px;
+            border-radius: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #00ff88;
+            animation: blink 2s infinite;
+        }
+
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.3; }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 1200px) {
+            .main-content {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2.5rem;
+            }
+            
+            .nav-tabs {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            .voice-button {
+                width: 100px;
+                height: 100px;
+                font-size: 1.5rem;
+            }
+            
+            .panel {
+                padding: 20px;
+            }
+        }
+
+        /* Loading Animation */
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #00ff88;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <h1>MIRA AI</h1>
+            <p>Advanced Voice Assistant by Sushean Sharma</p>
+        </header>
+
+        <!-- Navigation -->
+        <nav class="nav-tabs">
+            <a href="#dashboard" class="nav-tab active" data-tab="dashboard">
+                <i class="fas fa-home"></i> Dashboard
+            </a>
+            <a href="#chat" class="nav-tab" data-tab="chat">
+                <i class="fas fa-comments"></i> Chat
+            </a>
+            <a href="#voice" class="nav-tab" data-tab="voice">
+                <i class="fas fa-microphone"></i> Voice Control
+            </a>
+            <a href="#tools" class="nav-tab" data-tab="tools">
+                <i class="fas fa-tools"></i> Tools
+            </a>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Left Panel - Voice Controls -->
+            <section class="panel voice-controls">
+                <h2><i class="fas fa-microphone"></i> Voice Control</h2>
+                
+                <button id="voiceButton" class="voice-button start">
+                    <i class="fas fa-microphone"></i>
+                </button>
+                
+                <div class="continuous-toggle">
+                    <label for="continuousMode">Continuous Listening</label>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="continuousMode">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                
+                <div id="voiceStatus" class="status-item">
+                    <span class="status-indicator"></span>
+                    <span>Ready to listen</span>
+                </div>
+            </section>
+
+            <!-- Center Panel - Chat -->
+            <section class="panel">
+                <h2><i class="fas fa-comments"></i> Conversation</h2>
+                
+                <div class="chat-container">
+                    <div id="chatMessages" class="chat-messages">
+                        <div class="message system">
+                            <div class="timestamp" id="currentTime"></div>
+                            MIRA AI is ready! Click the microphone or type a message to start.
+                        </div>
+                    </div>
+                    
+                    <div class="chat-input-container">
+                        <input type="text" id="chatInput" class="chat-input" 
+                               placeholder="Type your message here..." 
+                               onkeypress="handleKeyPress(event)">
+                        <button onclick="sendMessage()" class="send-button">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Panel - Quick Actions -->
+            <section class="panel quick-actions">
+                <h2><i class="fas fa-bolt"></i> Quick Actions</h2>
+                
+                <div class="action-section">
+                    <h3><i class="fas fa-cloud-sun"></i> Weather</h3>
+                    <input type="text" id="weatherInput" class="weather-input" 
+                           placeholder="Enter city name..." onkeypress="handleWeatherKeyPress(event)">
+                    <button onclick="getWeather()" class="action-button">
+                        <i class="fas fa-thermometer-half"></i> Get Weather
+                    </button>
+                </div>
+
+                <div class="action-section">
+                    <h3><i class="fas fa-music"></i> Spotify</h3>
+                    <button onclick="spotifyControl('pause')" class="action-button">
+                        <i class="fas fa-play-circle"></i> Play/Pause
+                    </button>
+                    <button onclick="spotifyControl('next')" class="action-button">
+                        <i class="fas fa-step-forward"></i> Next Track
+                    </button>
+                    <button onclick="spotifyControl('previous')" class="action-button">
+                        <i class="fas fa-step-backward"></i> Previous Track
+                    </button>
+                </div>
+
+                <div class="action-section">
+                    <h3><i class="fas fa-rocket"></i> Quick Apps</h3>
+                    <button onclick="openQuickApp('chrome')" class="action-button">
+                        <i class="fab fa-chrome"></i> Chrome
+                    </button>
+                    <button onclick="openQuickApp('spotify')" class="action-button">
+                        <i class="fab fa-spotify"></i> Spotify
+                    </button>
+                    <button onclick="openQuickApp('notepad')" class="action-button">
+                        <i class="fas fa-edit"></i> Notepad
+                    </button>
+                    <button onclick="openQuickApp('calculator')" class="action-button">
+                        <i class="fas fa-calculator"></i> Calculator
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <!-- Status Bar -->
+        <footer class="status-bar">
+            <div class="status-item">
+                <span class="status-indicator"></span>
+                <span id="systemStatus">System Ready</span>
+            </div>
+            <div class="status-item">
+                <i class="fas fa-microphone"></i>
+                <span id="micStatus">Microphone Ready</span>
+            </div>
+            <div class="status-item">
+                <i class="fas fa-brain"></i>
+                <span id="aiStatus">AI Connected</span>
+            </div>
+            <div class="status-item">
+                <i class="fas fa-clock"></i>
+                <span id="currentDateTime"></span>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // Initialize Socket.IO
+        const socket = io();
+        let isListening = false;
+        let sessionId = null;
+
+        // Socket event handlers
+        socket.on('connected', (data) => {
+            sessionId = data.session_id;
+            console.log('Connected with session ID:', sessionId);
+        });
+
+        socket.on('voice_input', (data) => {
+            addMessage(data.text, 'user');
+            processVoiceInput(data.text);
+        });
+
+        socket.on('ai_response', (data) => {
+            addMessage(data.response, 'mira');
+            updateStatus('Ready');
+        });
+
+        socket.on('listening_started', (data) => {
+            updateVoiceStatus('Listening...', true);
+        });
+
+        socket.on('listening_stopped', (data) => {
+            updateVoiceStatus('Ready to listen', false);
+        });
+
+        socket.on('error', (data) => {
+            addMessage(`Error: ${data.message}`, 'system');
+            updateStatus('Error occurred');
+        });
+
+        // Voice control functions
+        function toggleVoiceRecognition() {
+            const button = document.getElementById('voiceButton');
+            
+            if (!isListening) {
+                socket.emit('start_listening');
+                button.innerHTML = '<i class="fas fa-stop"></i>';
+                button.className = 'voice-button stop listening';
+                isListening = true;
+            } else {
+                socket.emit('stop_listening');
+                button.innerHTML = '<i class="fas fa-microphone"></i>';
+                button.className = 'voice-button start';
+                isListening = false;
+            }
+        }
+
+        function processVoiceInput(text) {
+            updateStatus('Processing...');
+            socket.emit('process_voice_input', { text: text });
+        }
+
+        // Chat functions
+        function addMessage(text, sender) {
+            const chatMessages = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+            
+            const timestamp = new Date().toLocaleTimeString();
+            messageDiv.innerHTML = `
+                <div class="timestamp">${timestamp}</div>
+                ${text}
+            `;
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const message = input.value.trim();
+            
+            if (message) {
+                addMessage(message, 'user');
+                input.value = '';
+                
+                updateStatus('Processing...');
+                
+                fetch('/api/chat', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ message: message })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        addMessage(data.response, 'mira');
+                        updateStatus('Ready');
+                    } else {
+                        addMessage(`Error: ${data.error}`, 'system');
+                        updateStatus('Error occurred');
+                    }
+                })
+                .catch(error => {
+                    addMessage(`Network error: ${error}`, 'system');
+                    updateStatus('Network error');
+                });
+            }
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        // Weather function
+        function getWeather() {
+            const city = document.getElementById('weatherInput').value.trim();
+            if (city) {
+                updateStatus('Getting weather...');
+                
+                fetch(`/api/weather/${encodeURIComponent(city)}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        addMessage(`Weather for ${city}: ${data.data}`, 'mira');
+                        updateStatus('Ready');
+                    } else {
+                        addMessage(`Weather error: ${data.error}`, 'system');
+                        updateStatus('Error occurred');
+                    }
+                })
+                .catch(error => {
+                    addMessage(`Network error: ${error}`, 'system');
+                    updateStatus('Network error');
+                });
+                
+                document.getElementById('weatherInput').value = '';
+            }
+        }
+
+        function handleWeatherKeyPress(event) {
+            if (event.key === 'Enter') {
+                getWeather();
+            }
+        }
+
+        // Spotify control functions
+        function spotifyControl(action) {
+            updateStatus(`Spotify: ${action}...`);
+            
+            fetch('/api/spotify/control', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ action: action })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    addMessage(data.data, 'mira');
+                    updateStatus('Ready');
+                } else {
+                    addMessage(`Spotify error: ${data.error}`, 'system');
+                    updateStatus('Error occurred');
+                }
+            })
+            .catch(error => {
+                addMessage(`Network error: ${error}`, 'system');
+                updateStatus('Network error');
+            });
+        }
+
+        // Quick app functions
+        function openQuickApp(appName) {
+            updateStatus(`Opening ${appName}...`);
+            
+            fetch('/api/quick-apps/open', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ app_name: appName })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    addMessage(data.data, 'mira');
+                    updateStatus('Ready');
+                } else {
+                    addMessage(`App error: ${data.error}`, 'system');
+                    updateStatus('Error occurred');
+                }
+            })
+            .catch(error => {
+                addMessage(`Network error: ${error}`, 'system');
+                updateStatus('Network error');
+            });
+        }
+
+        // Status update functions
+        function updateStatus(status) {
+            document.getElementById('systemStatus').textContent = status;
+        }
+
+        function updateVoiceStatus(status, isActive) {
+            document.getElementById('voiceStatus').innerHTML = `
+                <span class="status-indicator ${isActive ? 'active' : ''}"></span>
+                <span>${status}</span>
+            `;
+            document.getElementById('micStatus').textContent = status;
+        }
+
+        // Initialize time display
+        function updateTime() {
+            const now = new Date();
+            document.getElementById('currentDateTime').textContent = now.toLocaleString();
+            document.getElementById('currentTime').textContent = now.toLocaleTimeString();
+        }
+
+        // Event listeners
+        document.getElementById('voiceButton').addEventListener('click', toggleVoiceRecognition);
+        
+        document.getElementById('continuousMode').addEventListener('change', function() {
+            socket.emit('toggle_continuous', { enabled: this.checked });
+        });
+
+        // Initialize
+        updateTime();
+        setInterval(updateTime, 1000);
+        
+        // Tab navigation (if you want to add more pages later)
+        document.querySelectorAll('.nav-tab').forEach(tab => {
+            tab.addEventListener('click', function(e) {
+                e.preventDefault();
+                document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+                this.classList.add('active');
+            });
+        });
+    </script>
+</body>
+</html>

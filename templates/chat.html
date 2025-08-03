@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MIRA AI - Chat Interface</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0a0a0a 0%, #1a1a1a 100%);
+            color: #ffffff;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .chat-container {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .header h1 {
+            color: #00ff88;
+            font-size: 2rem;
+            text-align: center;
+        }
+
+        .chat-area {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .chat-sidebar {
+            width: 300px;
+            background: rgba(255, 255, 255, 0.05);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            overflow-y: auto;
+        }
+
+        .chat-main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .message {
+            margin-bottom: 20px;
+            animation: slideInUp 0.3s ease;
+        }
+
+        @keyframes slideInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            gap: 10px;
+        }
+
+        .avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+
+        .avatar.user {
+            background: linear-gradient(135deg, #00ff88, #00dd77);
+            color: #000000;
+        }
+
+        .avatar.mira {
+            background: linear-gradient(135deg, #0088ff, #0066dd);
+            color: #ffffff;
+        }
+
+        .message-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sender-name {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        .timestamp {
+            font-size: 0.8rem;
+            opacity: 0.6;
+        }
+
+        .message-content {
+            background: rgba(255, 255, 255, 0.08);
+            padding: 15px 20px;
+            border-radius: 18px;
+            border-left: 3px solid #00ff88;
+            margin-left: 42px;
+            line-height: 1.5;
+        }
+
+        .message.user .message-content {
+            background: rgba(0, 255, 136, 0.1);
+            border-left-color: #00ff88;
+        }
+
+        .message.mira .message-content {
+            background: rgba(0, 136, 255, 0.1);
+            border-left-color: #0088ff;
+        }
+
+        .message.system .message-content {
+            background: rgba(255, 255, 255, 0.05);
+            border-left-color: #888888;
+            font-style: italic;
+            text-align: center;
+            margin-left: 0;
+        }
+
+        .input-area {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 25px;
+            padding: 15px;
+            display: flex;
+            gap: 15px;
+            align-items: flex-end;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .message-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: #ffffff;
+            font-size: 1rem;
+            line-height: 1.5;
+            resize: none;
+            min-height: 24px;
+            max-height: 120px;
+            padding: 8px 0;
+        }
+
+        .message-input::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+
+        .input-controls {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .control-button {
+            width: 40px;
+            height: 40px;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            font-size: 1.1rem;
+        }
+
+        .voice-button {
+            background: linear-gradient(135deg, #00ff88, #00dd77);
+            color: #000000;
+        }
+
+        .voice-button.listening {
+            background: linear-gradient(135deg, #ff3333, #dd2222);
+            color: #ffffff;
+            animation: pulse 1.5s infinite;
+        }
+
+        .send-button {
+            background: linear-gradient(135deg, #0088ff, #0066dd);
+            color: #ffffff;
+        }
+
+        .control-button:hover {
+            transform: scale(1.1);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+
+        .sidebar-section {
+            margin-bottom: 30px;
+        }
+
+        .sidebar-title {
+            color: #00ff88;
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .quick-action {
+            padding: 12px 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .quick-action:hover {
+            background: rgba(0, 255, 136, 0.1);
+            border-color: #00ff88;
+            transform: translateX(5px);
+        }
+
+        .conversation-stats {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .stat-label {
+            opacity: 0.8;
+        }
+
+        .stat-value {
+            color: #00ff88;
+            font-weight: 600;
+        }
+
+        @media (max-width: 768px) {
+            .chat-area {
+                flex-direction: column;
+            }
+            
+            .chat-sidebar {
+                width: 100%;
+                height: 200px;
+                order: 2;
+            }
+            
+            .message-content {
+                margin-left: 0;
+                margin-top: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <header class="header">
+            <h1><i class="fas fa-comments"></i> MIRA AI Chat Interface</h1>
+        </header>
+
+        <div class="chat-area">
+            <aside class="chat-sidebar">
+                <div class="sidebar-section">
+                    <h3 class="sidebar-title">
+                        <i class="fas fa-bolt"></i> Quick Actions
+                    </h3>
+                    <div class="quick-action" onclick="sendQuickMessage('What\'s the weather like?')">
+                        <i class="fas fa-cloud-sun"></i>
+                        <span>Ask Weather</span>
+                    </div>
+                    <div class="quick-action" onclick="sendQuickMessage('Play some music on Spotify')">
+                        <i class="fas fa-music"></i>
+                        <span>Play Music</span>
+                    </div>
+                    <div class="quick-action" onclick="sendQuickMessage('Search the web for latest news')">
+                        <i class="fas fa-search"></i>
+                        <span>Web Search</span>
+                    </div>
+                    <div class="quick-action" onclick="sendQuickMessage('List installed applications')">
+                        <i class="fas fa-list"></i>
+                        <span>List Apps</span>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3 class="sidebar-title">
+                        <i class="fas fa-chart-line"></i> Conversation Stats
+                    </h3>
+                    <div class="conversation-stats">
+                        <div class="stat-item">
+                            <span class="stat-label">Messages:</span>
+                            <span class="stat-value" id="messageCount">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Session Time:</span>
+                            <span class="stat-value" id="sessionTime">00:00</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Voice Commands:</span>
+                            <span class="stat-value" id="voiceCount">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3 class="sidebar-title">
+                        <i class="fas fa-cog"></i> Settings
+                    </h3>
+                    <div class="quick-action" onclick="clearChat()">
+                        <i class="fas fa-trash"></i>
+                        <span>Clear Chat</span>
+                    </div>
+                    <div class="quick-action" onclick="exportChat()">
+                        <i class="fas fa-download"></i>
+                        <span>Export Chat</span>
+                    </div>
+                </div>
+            </aside>
+
+            <main class="chat-main">
+                <div id="messagesContainer" class="messages-container">
+                    <div class="message system">
+                        <div class="message-content">
+                            Welcome to MIRA AI Chat! Start a conversation by typing below or using voice commands.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="input-area">
+                    <textarea 
+                        id="messageInput" 
+                        class="message-input" 
+                        placeholder="Type your message here... (Press Ctrl+Enter to send)"
+                        rows="1"></textarea>
+                    <div class="input-controls">
+                        <button id="voiceButton" class="control-button voice-button" onclick="toggleVoice()">
+                            <i class="fas fa-microphone"></i>
+                        </button>
+                        <button class="control-button send-button" onclick="sendMessage()">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Socket.IO
+        const socket = io();
+        let messageCount = 0;
+        let voiceCount = 0;
+        let sessionStartTime = new Date();
+        let isListening = false;
+
+        // Socket event handlers
+        socket.on('connected', (data) => {
+            console.log('Connected with session ID:', data.session_id);
+        });
+
+        socket.on('voice_input', (data) => {
+            addMessage(data.text, 'user', true);
+            voiceCount++;
+            updateStats();
+            processMessage(data.text);
+        });
+
+        socket.on('ai_response', (data) => {
+            addMessage(data.response, 'mira');
+        });
+
+        socket.on('listening_started', (data) => {
+            updateVoiceButton(true);
+        });
+
+        socket.on('listening_stopped', (data) => {
+            updateVoiceButton(false);
+        });
+
+        socket.on('error', (data) => {
+            addMessage(`Error: ${data.message}`, 'system');
+        });
+
+        // Message handling
+        function addMessage(content, sender, isVoice = false) {
+            const container = document.getElementById('messagesContainer');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}`;
+
+            const timestamp = new Date().toLocaleTimeString();
+            const senderName = sender === 'user' ? 'You' : sender === 'mira' ? 'MIRA AI' : 'System';
+            const avatar = sender === 'user' ? 'U' : sender === 'mira' ? 'M' : 'S';
+
+            if (sender !== 'system') {
+                messageDiv.innerHTML = `
+                    <div class="message-header">
+                        <div class="avatar ${sender}">${avatar}</div>
+                        <div class="message-info">
+                            <span class="sender-name">${senderName} ${isVoice ? '🎤' : ''}</span>
+                            <span class="timestamp">${timestamp}</span>
+                        </div>
+                    </div>
+                    <div class="message-content">${content}</div>
+                `;
+            } else {
+                messageDiv.innerHTML = `
+                    <div class="message-content">${content}</div>
+                `;
+            }
+
+            container.appendChild(messageDiv);
+            container.scrollTop = container.scrollHeight;
+
+            messageCount++;
+            updateStats();
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+
+            if (message) {
+                addMessage(message, 'user');
+                input.value = '';
+                resizeTextarea(input);
+                processMessage(message);
+            }
+        }
+
+        function sendQuickMessage(message) {
+            addMessage(message, 'user');
+            processMessage(message);
+        }
+
+        function processMessage(message) {
+            fetch('/api/chat', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ message: message })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    addMessage(data.response, 'mira');
+                } else {
+                    addMessage(`Error: ${data.error}`, 'system');
+                }
+            })
+            .catch(error => {
+                addMessage(`Network error: ${error}`, 'system');
+            });
+        }
+
+        // Voice control
+        function toggleVoice() {
+            if (!isListening) {
+                socket.emit('start_listening');
+                isListening = true;
+            } else {
+                socket.emit('stop_listening');
+                isListening = false;
+            }
+        }
+
+        function updateVoiceButton(listening) {
+            const button = document.getElementById('voiceButton');
+            if (listening) {
+                button.classList.add('listening');
+                button.innerHTML = '<i class="fas fa-stop"></i>';
+            } else {
+                button.classList.remove('listening');
+                button.innerHTML = '<i class="fas fa-microphone"></i>';
+            }
+            isListening = listening;
+        }
+
+        // Utility functions
+        function updateStats() {
+            document.getElementById('messageCount').textContent = messageCount;
+            document.getElementById('voiceCount').textContent = voiceCount;
+            
+            const sessionTime = Math.floor((new Date() - sessionStartTime) / 1000);
+            const minutes = Math.floor(sessionTime / 60);
+            const seconds = sessionTime % 60;
+            document.getElementById('sessionTime').textContent = 
+                `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+        }
+
+        function clearChat() {
+            if (confirm('Are you sure you want to clear the chat?')) {
+                document.getElementById('messagesContainer').innerHTML = `
+                    <div class="message system">
+                        <div class="message-content">
+                            Chat cleared. Start a new conversation!
+                        </div>
+                    </div>
+                `;
+                messageCount = 0;
+                voiceCount = 0;
+                sessionStartTime = new Date();
+                updateStats();
+            }
+        }
+
+        function exportChat() {
+            const messages = document.querySelectorAll('.message');
+            let chatContent = 'MIRA AI Chat Export\n';
+            chatContent += '='.repeat(50) + '\n';
+            chatContent += `Export Date: ${new Date().toLocaleString()}\n\n`;
+
+            messages.forEach(message => {
+                const content = message.querySelector('.message-content').textContent;
+                const header = message.querySelector('.message-header');
+                
+                if (header) {
+                    const sender = header.querySelector('.sender-name').textContent;
+                    const timestamp = header.querySelector('.timestamp').textContent;
+                    chatContent += `[${timestamp}] ${sender}: ${content}\n\n`;
+                } else {
+                    chatContent += `${content}\n\n`;
+                }
+            });
+
+            const blob = new Blob([chatContent], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mira_chat_${new Date().toISOString().split('T')[0]}.txt`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function resizeTextarea(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+        }
+
+        // Event listeners
+        document.getElementById('messageInput').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && e.ctrlKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        document.getElementById('messageInput').addEventListener('input', function() {
+            resizeTextarea(this);
+        });
+
+        // Initialize
+        updateStats();
+        setInterval(updateStats, 1000);
+    </script>
+</body>
+</html>
